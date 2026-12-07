@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Savvy STR Agents · Video</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b1a2a;--card:#12263b;--ink:#eef1f5;--mute:#9aa6b4;--line:#22384f;--gold:#d4a23c}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+.wrap{max-width:980px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 18px 40px}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.brand .mark{font:700 20px "Playfair Display",Georgia,serif;letter-spacing:.01em}
+.brand .mark b{color:var(--gold)}
+h1{font:700 clamp(22px,4.5vw,32px)/1.2 "Playfair Display",Georgia,serif;margin:0 0 14px}
+.player{position:relative;background:#000;border-radius:14px;overflow:hidden;border:1px solid var(--line);aspect-ratio:16/9}
+video{width:100%;height:100%;display:block;background:#000}
+.card{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:18px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.card .who{flex:1;min-width:200px}
+.card .who b{display:block;font-size:17px}
+.card .who span{color:var(--mute);font-size:14px}
+.card a.btn{display:inline-block;text-decoration:none;font-weight:600;font-size:15px;border-radius:10px;padding:11px 16px;border:1px solid var(--gold);color:var(--gold)}
+.card a.btn.primary{background:var(--gold);color:#1a1408}
+.msg{color:var(--mute);text-align:center;padding:80px 20px}
+footer{color:var(--mute);font-size:12.5px;text-align:center;margin-top:26px}
+footer a{color:var(--mute)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><div class="mark">Savvy <b>STR Agents</b></div></div>
+  <div id="main"><p class="msg">Loading…</p></div>
+  <div class="card" id="contact" hidden>
+    <div class="who"><b>Jeremy Levine</b><span>Savvy STR Agents · Cape Cod, MA</span></div>
+    <a class="btn primary" href="sms:+16467722681">Text me</a>
+    <a class="btn" href="tel:+16467722681">Call</a>
+    <a class="btn" href="mailto:jeremylevine@savvy.realty">Email</a>
+  </div>
+  <footer><a href="https://savvy-agents.com" target="_blank" rel="noopener">savvy-agents.com</a></footer>
+</div>
+<script>
+const SUPA='https://kbynsqfgiwmatizspoqp.supabase.co';
+const KEY='sb_publishable_agxSY7ptXJIlTtbPJoQFVA_y_4jDgHJ';   // publishable: may only call get_video and log_view
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const vid=new URLSearchParams(location.search).get('v')||'';
+const rpc=(fn,body,keepalive)=>fetch(SUPA+'/rest/v1/rpc/'+fn,{method:'POST',keepalive:!!keepalive,headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+(async()=>{
+  const main=document.getElementById('main');
+  if(!/^[A-Za-z0-9]{8,16}$/.test(vid)){main.innerHTML='<p class="msg">This link looks incomplete. Please check the link you were sent.</p>';return}
+  let v=null;
+  try{v=await (await rpc('get_video',{vid})).json()}catch(e){}
+  if(!v||!v.mp4){main.innerHTML='<p class="msg">This video isn\'t available. Please reach out to Jeremy for a new link.</p>';document.getElementById('contact').hidden=false;return}
+  const pub=p=>SUPA+'/storage/v1/object/public/videos/'+p;
+  document.title=v.title+' · Savvy STR Agents';
+  main.innerHTML=`<h1>${esc(v.title)}</h1><div class="player"><video id="vid" controls playsinline preload="metadata" ${v.thumb?`poster="${esc(pub(v.thumb))}"`:''} src="${esc(pub(v.mp4))}"></video></div>`;
+  document.getElementById('contact').hidden=false;
+  // View tracking: how long this viewer actually watched, and how far they got.
+  const el=document.getElementById('vid');
+  let sess=sessionStorage.getItem('sv-'+vid);
+  if(!sess){sess=(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36)).slice(0,40);sessionStorage.setItem('sv-'+vid,sess)}
+  let watched=0,last=null,maxPos=0,sent=-1;
+  el.addEventListener('timeupdate',()=>{const t=el.currentTime;if(!el.paused&&last!=null){const d=t-last;if(d>0&&d<2)watched+=d}last=t;maxPos=Math.max(maxPos,t)});
+  el.addEventListener('seeking',()=>{last=null});
+  const report=keep=>{if(watched<1||Math.round(watched)===sent)return;sent=Math.round(watched);rpc('log_view',{vid,sess,watched:Math.round(watched),pos:Math.round(maxPos),agent:navigator.userAgent},keep).catch(()=>{})};
+  el.addEventListener('play',()=>setTimeout(()=>report(),1500),{once:true});
+  setInterval(()=>{if(!el.paused)report()},10000);
+  el.addEventListener('pause',()=>report());el.addEventListener('ended',()=>report());
+  addEventListener('pagehide',()=>report(true));
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')report(true)});
+})();
+</script>
+</body>
+</html>
